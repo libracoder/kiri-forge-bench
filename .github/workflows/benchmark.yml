@@ -1,0 +1,59 @@
+name: Kiri Forge Benchmark
+
+on:
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: "Timed runs per phase (median)"
+        required: false
+        default: "3"
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Reclaim unused runner disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          df -h /
+
+      - name: Install BuildKit (buildkitd + buildctl) and Kiri Forge
+        run: |
+          set -euo pipefail
+          curl -fsSL https://github.com/moby/buildkit/releases/download/v0.35.1/buildkit-v0.35.1.linux-amd64.tar.gz | sudo tar -xz -C /usr/local
+          sudo mkdir -p /run/buildkit
+          sudo nohup /usr/local/bin/buildkitd --addr unix:///run/buildkit/buildkitd.sock >/tmp/buildkitd.log 2>&1 &
+          for i in $(seq 1 30); do
+            sudo /usr/local/bin/buildctl --addr unix:///run/buildkit/buildkitd.sock debug workers >/dev/null 2>&1 && break
+            sleep 1
+          done
+
+          curl -fsSL https://runkiri.com/install.sh | sudo sh
+          sudo mkdir -p /var/lib/kiri /var/lib/kiri-daemon/.kiri
+          echo '{"registry-mirrors": ["https://mirror.gcr.io"]}' | sudo tee /var/lib/kiri/daemon.json >/dev/null
+          echo '{"registry-mirrors": ["https://mirror.gcr.io"]}' | sudo tee /var/lib/kiri-daemon/.kiri/daemon.json >/dev/null
+          sudo systemctl restart kiri || true
+
+          if [ -x /var/lib/kiri/forge/bin/kiri-forge ] && ! command -v kiri-forge >/dev/null 2>&1; then
+            sudo ln -sf /var/lib/kiri/forge/bin/kiri-forge /usr/local/bin/kiri-forge
+          fi
+
+      - name: Run 10-Dockerfile Benchmark
+        run: |
+          python3 bench.py \
+            --sudo \
+            --buildkit-addr unix:///run/buildkit/buildkitd.sock \
+            --runs "${{ inputs.runs || '3' }}" \
+            --out results/benchmark.json
+
+      - name: Upload benchmark results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-results
+          path: results/
+          if-no-files-found: warn
