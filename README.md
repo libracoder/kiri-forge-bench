@@ -142,3 +142,7 @@ python3 bench.py --engine standalone --sudo --with-buildctl always --with-buildx
 | 8 | **Prometheus (Debezium)** | `debezium/debezium-examples` | `d644806` | `db-activity-monitoring/debezium-prometheus/Dockerfile` | `PROMETHEUS_VERSION=v3.2.1` |
 | 9 | **Elastic Stack (ELK)** | `deviantony/docker-elk` | `ae21fbe` | `extensions/curator/Dockerfile` | — |
 | 10 | **NGINX (Awesome Compose)** | `docker/awesome-compose` | `503c0dc` | `nginx-nodejs-redis/nginx/Dockerfile` | — |
+
+## License
+
+Apache-2.0. See [LICENSE](LICENSE). The projects it builds keep their own licences.
